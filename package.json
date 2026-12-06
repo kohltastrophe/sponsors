@@ -1,6 +1,6 @@
 {
 	"name": "@kohltastrophe/sponsors",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "Zero-dependency node24 GitHub Action and CLI for generating light/dark-aware Sponsors walls and platform CTA SVGs onto an orphan branch.",
 	"license": "MIT",
 	"author": "Kohl <kohltastrophe@gmail.com>",
