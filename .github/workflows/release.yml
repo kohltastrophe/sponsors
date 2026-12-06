@@ -18,25 +18,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
+  actions: read
   contents: write
   pull-requests: write
 
 jobs:
   release:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Run tests
-        run: npm test
-
-      - name: Smoke-test CLI
-        run: node sponsors.mjs --demo --output "$RUNNER_TEMP/sponsors-smoke/sponsors.svg"
-
-      - name: Release
-        uses: kohltastrophe/release@v1
-        id: release
-        with:
-          publish: true
-          major-tag: true
+    uses: kohltastrophe/release/.github/workflows/release.yml@v1
+    with:
+      test-command: |
+        npm test
+        node sponsors.mjs --demo --output "$RUNNER_TEMP/sponsors-smoke/sponsors.svg"
+      publish: true
+      major-tag: true
+    secrets: inherit
