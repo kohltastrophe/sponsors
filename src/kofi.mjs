@@ -7,19 +7,69 @@ import {
 	CURRENCY_TO_USD,
 	DEFAULT_KOFI_URL,
 	extractGitHubHandle,
-	isExpired,
 	KOFI_TEST_EMAIL_SHA256,
 	KOFI_TEST_TRANSACTION_ID,
 	KOFI_TIER_PRICES,
 	loadSponsorsConfig,
 	normalizePlatform,
-	parseIsoDatetime,
+	PLATFORMS,
 	Sponsor,
 	SponsorsConfig,
-	sanitizeSponsorUrl,
 	USER_AGENT,
 } from "./config.mjs";
-import { populateAvatars } from "./providers.mjs";
+import { populateAvatars } from "./avatars.mjs";
+
+export function kofiProfileUrl(kofiHandle = "") {
+	const clean = String(kofiHandle || "")
+		.trim()
+		.replace(/^\/+|\/+$/g, "");
+	if (clean.startsWith("https://") || clean.startsWith("http://")) {
+		return clean;
+	}
+	return clean ? `https://ko-fi.com/${clean}` : DEFAULT_KOFI_URL;
+}
+
+export function parseIsoDatetime(value) {
+	const raw = String(value || "").trim();
+	if (!raw) return null;
+	const normalized = /Z$|[+-]\d{2}:\d{2}$/.test(raw) ? raw : `${raw}Z`;
+	const ms = Date.parse(normalized);
+	return Number.isNaN(ms) ? null : new Date(ms);
+}
+
+export function isExpired(expiresAt, now = null) {
+	const dt = parseIsoDatetime(expiresAt);
+	if (!dt) return false;
+	const ref = now instanceof Date ? now : new Date();
+	return dt.getTime() <= ref.getTime();
+}
+
+export function sanitizeSponsorUrl(
+	url,
+	platform = "kofi",
+	login = "",
+	{
+		defaultKofiUrl = DEFAULT_KOFI_URL,
+		allowedHosts = ALLOWED_SPONSOR_HOSTS,
+	} = {},
+) {
+	const fallback =
+		platform === PLATFORMS.GITHUB && login
+			? `https://github.com/${encodeURIComponent(login)}`
+			: defaultKofiUrl;
+	const raw = String(url || "").trim();
+	if (!raw || !URL.canParse(raw)) return fallback;
+	const parsed = new URL(raw);
+	if (parsed.protocol !== "https:" || !parsed.hostname) {
+		return fallback;
+	}
+	const host = parsed.hostname.toLowerCase();
+	const isAllowed =
+		allowedHosts instanceof Set
+			? allowedHosts.has(host)
+			: Array.from(allowedHosts || []).includes(host);
+	return isAllowed ? raw : fallback;
+}
 
 export function resolveKofiTierDollars(
 	tierName,
@@ -216,6 +266,7 @@ export async function loadExtraSponsors(
 	return populateAvatars(sponsors, {
 		featuredThreshold: cfg.featured_threshold,
 		tiers: cfg.tiers,
+		maxSvgBytes: cfg.max_svg_bytes,
 		fetchImpl,
 	});
 }
@@ -233,6 +284,9 @@ async function lookupRobloxIdByUsername(username, fetchImpl) {
 		}),
 		signal: AbortSignal.timeout(10000),
 	});
+	if (!resp.ok) {
+		throw new Error(`HTTP ${resp.status}`);
+	}
 	const data = (await resp.json())?.data || [];
 	if (!data.length) return ["", username];
 	return [String(data[0].id || ""), String(data[0].name || username)];
@@ -246,6 +300,9 @@ async function lookupRobloxNameById(userId, fetchImpl) {
 			signal: AbortSignal.timeout(10000),
 		},
 	);
+	if (!resp.ok) {
+		throw new Error(`HTTP ${resp.status}`);
+	}
 	const info = await resp.json();
 	return String(info?.name || `roblox-${userId}`);
 }
@@ -272,6 +329,9 @@ export async function resolveRobloxProfile(
 			headers: { "User-Agent": USER_AGENT },
 			signal: AbortSignal.timeout(10000),
 		});
+		if (!thumbResp.ok) {
+			throw new Error(`HTTP ${thumbResp.status}`);
+		}
 		const tdata = (await thumbResp.json())?.data || [];
 		const avatarUrl = tdata.length ? String(tdata[0].imageUrl || "") : "";
 		return [
@@ -305,8 +365,17 @@ export async function probeGravatarUrl(
 		if (resp.status >= 200 && resp.status < 300) {
 			return url;
 		}
-	} catch {
-		// Gravatar not found or offline
+	} catch (err) {
+		const isTransient =
+			err instanceof TypeError ||
+			err?.name === "AbortError" ||
+			err?.name === "TimeoutError" ||
+			typeof err?.code === "string";
+		if (!isTransient) {
+			process.stderr.write(
+				`warning: gravatar probe failed: ${err?.message || err}\n`,
+			);
+		}
 	}
 	return "";
 }
@@ -341,6 +410,43 @@ export function cleanDisplayName(fromName) {
 	return cleaned.replace(/^[\s\-·()[\]]+|[\s\-·()[\]]+$/g, "");
 }
 
+async function resolveRobloxIdentity(
+	rblxUser,
+	rblxId,
+	cleanDisplay,
+	{ defaultKofiUrl, networkLookup, fetchImpl },
+) {
+	const resolved = networkLookup
+		? await resolveRobloxProfile(
+				{ username: rblxUser || null, userId: rblxId || null },
+				{ fetchImpl },
+			)
+		: null;
+	let login = rblxUser || `roblox-${rblxId}`;
+	let avatarUrl = "";
+	let profileUrl = rblxId
+		? `https://www.roblox.com/users/${rblxId}/profile`
+		: defaultKofiUrl;
+	if (resolved) {
+		[login, avatarUrl, profileUrl] = resolved;
+	}
+	const displayName = isAnonymousName(cleanDisplay) ? login : cleanDisplay;
+	return { login, displayName, avatarUrl, profileUrl };
+}
+
+async function resolveGravatarFallback(email, emailSha256, fetchImpl) {
+	let digest = String(emailSha256 || "")
+		.trim()
+		.toLowerCase();
+	const cleanEmail = String(email || "").trim();
+	if (!digest && cleanEmail) {
+		digest = createHash("sha256")
+			.update(cleanEmail.toLowerCase())
+			.digest("hex");
+	}
+	return digest ? probeGravatarUrl(digest, { fetchImpl }) : "";
+}
+
 export async function extractSponsorIdentity(
 	fromName,
 	message,
@@ -358,62 +464,48 @@ export async function extractSponsorIdentity(
 	const [rblxUser, rblxId] = extractRobloxTag(combined);
 	const cleanDisplay = cleanDisplayName(fromName);
 
-	let login = cleanDisplay;
-	let displayName = cleanDisplay;
-	let avatarUrl = "";
-	let profileUrl = defaultKofiUrl;
+	let identity = {
+		login: cleanDisplay,
+		displayName: cleanDisplay,
+		avatarUrl: "",
+		profileUrl: defaultKofiUrl,
+	};
 
 	if (ghUser) {
-		login = ghUser;
-		if (
+		const useHandle =
 			isAnonymousName(cleanDisplay) ||
-			cleanDisplay.toLowerCase() === ghUser.toLowerCase()
-		) {
-			displayName = ghUser;
-		}
-		avatarUrl = `https://github.com/${encodeURIComponent(ghUser)}.png?size=160`;
-		profileUrl = `https://github.com/${encodeURIComponent(ghUser)}`;
+			cleanDisplay.toLowerCase() === ghUser.toLowerCase();
+		identity = {
+			login: ghUser,
+			displayName: useHandle ? ghUser : cleanDisplay,
+			avatarUrl: `https://github.com/${encodeURIComponent(ghUser)}.png?size=160`,
+			profileUrl: `https://github.com/${encodeURIComponent(ghUser)}`,
+		};
 	} else if (rblxUser || rblxId) {
-		const resolved = networkLookup
-			? await resolveRobloxProfile(
-					{ username: rblxUser || null, userId: rblxId || null },
-					{ fetchImpl },
-				)
-			: null;
-		if (resolved) {
-			[login, avatarUrl, profileUrl] = resolved;
-		} else {
-			login = rblxUser || `roblox-${rblxId}`;
-			if (rblxId) {
-				profileUrl = `https://www.roblox.com/users/${rblxId}/profile`;
-			}
-		}
-		if (isAnonymousName(cleanDisplay)) {
-			displayName = login;
-		}
+		identity = await resolveRobloxIdentity(rblxUser, rblxId, cleanDisplay, {
+			defaultKofiUrl,
+			networkLookup,
+			fetchImpl,
+		});
 	} else if (isAnonymousName(cleanDisplay)) {
 		return ["", "", "", defaultKofiUrl];
 	}
 
-	if (!avatarUrl && networkLookup) {
-		let digest = String(emailSha256 || "")
-			.trim()
-			.toLowerCase();
-		if (!digest && String(email || "").trim()) {
-			digest = createHash("sha256")
-				.update(String(email).trim().toLowerCase())
-				.digest("hex");
-		}
-		if (digest) {
-			avatarUrl = await probeGravatarUrl(digest, { fetchImpl });
-		}
+	if (!identity.avatarUrl && networkLookup) {
+		identity.avatarUrl = await resolveGravatarFallback(
+			email,
+			emailSha256,
+			fetchImpl,
+		);
 	}
 
-	const sanitizedUrl = sanitizeSponsorUrl(profileUrl, "kofi", login, {
-		defaultKofiUrl,
-		allowedHosts,
-	});
-	return [login, displayName, avatarUrl, sanitizedUrl];
+	const sanitizedUrl = sanitizeSponsorUrl(
+		identity.profileUrl,
+		"kofi",
+		identity.login,
+		{ defaultKofiUrl, allowedHosts },
+	);
+	return [identity.login, identity.displayName, identity.avatarUrl, sanitizedUrl];
 }
 
 function writeSponsorsDoc(sponsorsPath, sortedRecords) {
@@ -476,6 +568,26 @@ function formatUtcIso(dt) {
 	return dt.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
+function mergeKofiAmounts(prev, dollars, isOneTime, tierName, cfg) {
+	const prevOneTime = Boolean(prev.is_one_time);
+	const prevDollars = resolveKofiTierDollars(
+		String(prev.tier_name || prev.tier || ""),
+		prev.monthly_dollars ?? prev.amount ?? 0,
+		{ kofiTiers: cfg.kofi_tiers, currency: prev.currency || "USD" },
+	);
+	if (!prevOneTime && isOneTime) {
+		return {
+			dollars: Math.max(prevDollars, 1),
+			isOneTime: false,
+			tierName: tierName || (prev.tier_name ? String(prev.tier_name) : ""),
+		};
+	}
+	if (prevOneTime && isOneTime) {
+		return { dollars: prevDollars + dollars, isOneTime, tierName };
+	}
+	return { dollars, isOneTime, tierName };
+}
+
 function mergePrevKofiRecord(
 	prev,
 	{
@@ -492,62 +604,44 @@ function mergePrevKofiRecord(
 	},
 ) {
 	const prevLogin = String(prev.login || login).trim();
-	if (
+	const keepPrevLogin =
 		profileUrl === defaultKofiUrl &&
-		prevLogin.toLowerCase() !== login.toLowerCase()
-	) {
-		login = prevLogin;
-	}
+		prevLogin.toLowerCase() !== login.toLowerCase();
+	const mergedLogin = keepPrevLogin ? prevLogin : login;
 
-	const prevOneTime = Boolean(prev.is_one_time);
-	const prevDollars = resolveKofiTierDollars(
-		String(prev.tier_name || prev.tier || ""),
-		prev.monthly_dollars ?? prev.amount ?? 0,
-		{ kofiTiers: cfg.kofi_tiers, currency: prev.currency || "USD" },
-	);
 	const prevExpires = parseIsoDatetime(String(prev.expires_at || ""));
-	if (prevExpires && prevExpires.getTime() > expiresDt.getTime()) {
-		expiresDt = prevExpires;
-	}
+	const mergedExpires =
+		prevExpires && prevExpires.getTime() > expiresDt.getTime()
+			? prevExpires
+			: expiresDt;
 
-	if (!prevOneTime && isOneTime) {
-		isOneTime = false;
-		dollars = Math.max(prevDollars, 1);
-		if (!tierName && prev.tier_name) {
-			tierName = String(prev.tier_name);
-		}
-	} else if (prevOneTime && isOneTime) {
-		dollars = prevDollars + dollars;
-	}
-
-	if (!avatarUrl && prev.avatar_url) {
-		avatarUrl = String(prev.avatar_url);
-	}
-	const prevUrl = sanitizeSponsorUrl(String(prev.url || ""), "kofi", login, {
+	const amountState = mergeKofiAmounts(prev, dollars, isOneTime, tierName, cfg);
+	const mergedAvatar = avatarUrl || (prev.avatar_url ? String(prev.avatar_url) : "");
+	const prevUrl = sanitizeSponsorUrl(String(prev.url || ""), "kofi", mergedLogin, {
 		defaultKofiUrl,
 		allowedHosts: cfg.allowed_hosts,
 	});
-	if (profileUrl === defaultKofiUrl && prevUrl !== defaultKofiUrl) {
-		profileUrl = prevUrl;
-	}
+	const mergedUrl =
+		profileUrl === defaultKofiUrl && prevUrl !== defaultKofiUrl
+			? prevUrl
+			: profileUrl;
+
 	const prevName = String(prev.name || "").trim();
-	if (
-		prevName &&
-		displayName.toLowerCase() === login.toLowerCase() &&
-		prevName.toLowerCase() !== login.toLowerCase()
-	) {
-		displayName = prevName;
-	}
+	const usePrevName =
+		Boolean(prevName) &&
+		displayName.toLowerCase() === mergedLogin.toLowerCase() &&
+		prevName.toLowerCase() !== mergedLogin.toLowerCase();
+	const mergedName = usePrevName ? prevName : displayName;
 
 	return [
-		login,
-		displayName,
-		dollars,
-		isOneTime,
-		tierName,
-		avatarUrl,
-		profileUrl,
-		formatUtcIso(expiresDt),
+		mergedLogin,
+		mergedName,
+		amountState.dollars,
+		amountState.isOneTime,
+		amountState.tierName,
+		mergedAvatar,
+		mergedUrl,
+		formatUtcIso(mergedExpires),
 	];
 }
 

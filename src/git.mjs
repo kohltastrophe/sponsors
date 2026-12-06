@@ -2,7 +2,34 @@ import { spawnSync } from "node:child_process";
 import { getInput } from "./config.mjs";
 
 const GENERATED_CARD_FILE_RE =
-	/^sponsor-(?:github|kofi|opencollective|polar|patreon)\.svg$/i;
+	/^(?:sponsor-(?:github|kofi|opencollective|polar|patreon)(?:-(?:light|dark))?|sponsors-(?:light|dark))\.svg$/i;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters in git branch names
+const UNSAFE_BRANCH_RE = /[\x00-\x1F\x7F\s~^:?*[\]\\]/;
+
+function validateBranchName(branch, repoDir) {
+	const clean = typeof branch === "string" ? branch.trim() : "";
+	if (
+		!clean ||
+		clean !== branch ||
+		clean.startsWith("-") ||
+		clean.startsWith("/") ||
+		clean.endsWith("/") ||
+		clean.endsWith(".") ||
+		clean.includes("..") ||
+		clean.includes("//") ||
+		clean.includes("@{") ||
+		UNSAFE_BRANCH_RE.test(clean)
+	) {
+		throw new Error(`Invalid git branch name: ${String(branch)}`);
+	}
+	const check = runGit(["check-ref-format", "--branch", clean], repoDir, {
+		check: false,
+	});
+	if (check.returncode !== 0) {
+		throw new Error(`Invalid git branch name: ${clean}`);
+	}
+	return clean;
+}
 
 export function resolveGitTokens(explicitPushToken, explicitApiToken) {
 	const primaryCandidates = [
@@ -57,7 +84,7 @@ export function buildGitEnv({ auth = false, token, extraEnv } = {}) {
 	return env;
 }
 
-export function runGit(
+function runGit(
 	args,
 	repoDir,
 	{
@@ -125,7 +152,8 @@ export function syncBranchRef(
 	repoDir,
 	{ fetchRemote = false, pushToken = undefined, apiToken = undefined } = {},
 ) {
-	const ref = `refs/heads/${branch}`;
+	const safeBranch = validateBranchName(branch, repoDir);
+	const ref = `refs/heads/${safeBranch}`;
 	const { primary, fallback } = resolveGitTokens(pushToken, apiToken);
 	const localExists =
 		runGit(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], repoDir, {
@@ -134,7 +162,7 @@ export function syncBranchRef(
 
 	if (fetchRemote || !localExists) {
 		const lsRes = runGit(
-			["ls-remote", "--exit-code", "--heads", "origin", branch],
+			["ls-remote", "--exit-code", "--heads", "origin", "--", ref],
 			repoDir,
 			{
 				check: false,
@@ -144,20 +172,26 @@ export function syncBranchRef(
 			},
 		);
 		if (lsRes.returncode === 0) {
-			const remoteSha = lsRes.stdout.trim().split(/\s+/)[0] || null;
-			runGit(["fetch", "--no-tags", "origin", `+${ref}:${ref}`], repoDir, {
-				auth: true,
-				token: primary,
-				fallbackToken: fallback,
-			});
-			return remoteSha;
+			const exactLine = lsRes.stdout
+				.split(/\r?\n/)
+				.find((line) => line.endsWith(`\t${ref}`));
+			if (exactLine) {
+				const remoteSha = exactLine.split(/\s+/)[0] || null;
+				runGit(["fetch", "--no-tags", "origin", `+${ref}:${ref}`], repoDir, {
+					auth: true,
+					token: primary,
+					fallbackToken: fallback,
+				});
+				return remoteSha;
+			}
 		}
 	}
 	return null;
 }
 
 export function readBranchFile(branch, filename, repoDir) {
-	const res = runGit(["show", `refs/heads/${branch}:${filename}`], repoDir, {
+	const safeBranch = validateBranchName(branch, repoDir);
+	const res = runGit(["show", `refs/heads/${safeBranch}:${filename}`], repoDir, {
 		check: false,
 	});
 	return res.returncode === 0 ? res.stdout : null;
@@ -169,7 +203,7 @@ function buildBranchTree(svgPaths, ref, repoDir) {
 	for (const svgPath of svgPaths) {
 		const name = svgPath.split(/[\\/]/).pop();
 		const blobSha = runGit(
-			["hash-object", "-w", svgPath],
+			["hash-object", "-w", "--", svgPath],
 			repoDir,
 		).stdout.trim();
 		entryLines.push(`100644 blob ${blobSha}\t${name}`);
@@ -260,11 +294,12 @@ export function publishToBranch(
 		apiToken = undefined,
 	} = {},
 ) {
-	const ref = `refs/heads/${branch}`;
+	const safeBranch = validateBranchName(branch, repoDir);
+	const ref = `refs/heads/${safeBranch}`;
 	const { primary, fallback } = resolveGitTokens(pushToken, apiToken);
 	const resolvedRemoteSha = alreadySynced
 		? (remoteSha ?? null)
-		: syncBranchRef(branch, repoDir, {
+		: syncBranchRef(safeBranch, repoDir, {
 				fetchRemote: push,
 				pushToken: primary,
 				apiToken: fallback,

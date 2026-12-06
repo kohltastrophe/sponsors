@@ -7,6 +7,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { main } from "./src/cli.mjs";
 
+export { fetchAvatarDataUri, populateAvatars } from "./src/avatars.mjs";
 export { main, parseCliArgs } from "./src/cli.mjs";
 export {
 	ACTIVE_WINDOW_DAYS,
@@ -16,31 +17,31 @@ export {
 	DEFAULT_EXTRA_PATH,
 	DEFAULT_FUNDING_PATH,
 	DEFAULT_KOFI_URL,
+	DEFAULT_MAX_SVG_BYTES,
+	DEFAULT_THEME,
 	EMAIL_DOMAINS_IGNORE,
 	expandAllowedHosts,
 	extractGitHubHandle,
 	FEATURED_THRESHOLD,
 	GRAPHQL_URL,
 	getInput,
-	isExpired,
 	KOFI_TEST_EMAIL,
 	KOFI_TEST_EMAIL_SHA256,
 	KOFI_TEST_TRANSACTION_ID,
 	KOFI_TIER_PRICES,
-	kofiProfileUrl,
-	loadFundingDefaults,
 	loadSponsorsConfig,
 	normalizePlatform,
+	normalizeTheme,
+	normalizeTierLabelAlign,
 	OPENCOLLECTIVE_GRAPHQL_URL,
 	PLATFORMS,
-	parseFundingFile,
-	parseIsoDatetime,
+	SVG_THEMES,
 	Sponsor,
 	SponsorsConfig,
-	sanitizeSponsorUrl,
 	TIER_PRESETS,
 	USER_AGENT,
 } from "./src/config.mjs";
+export { loadFundingDefaults, parseFundingFile } from "./src/funding.mjs";
 export {
 	buildGitEnv,
 	gitIdentityEnv,
@@ -56,42 +57,59 @@ export {
 	extractSponsorIdentity,
 	ingestKofiPayload,
 	isAnonymousName,
+	isExpired,
+	kofiProfileUrl,
 	loadExtraSponsors,
 	parseExtraEntries,
+	parseIsoDatetime,
 	probeGravatarUrl,
 	pruneExtraSponsorsFile,
 	resolveKofiTierDollars,
 	resolveRobloxProfile,
+	sanitizeSponsorUrl,
 } from "./src/kofi.mjs";
 export {
 	buildDemoSponsors,
-	buildGraphqlQuery,
 	canonicalSponsorKey,
-	fetchAvatarDataUri,
+	hasRecurringSponsors,
+	mergeSponsors,
+} from "./src/merge.mjs";
+export {
+	buildGraphqlQuery,
 	fetchOpenCollectiveSponsors,
 	fetchSponsors,
 	GRAPHQL_QUERY,
 	GRAPHQL_USER_ONLY_QUERY,
-	hasRecurringSponsors,
-	mergeSponsors,
 	nodeToSponsor,
 	OPENCOLLECTIVE_QUERY,
-	populateAvatars,
 	postGraphql,
 	resolveToken,
 } from "./src/providers.mjs";
+export { renderPlatformCardSvg } from "./src/svg-cards.mjs";
 export {
+	buildAsymmetricRectPath,
+	buildM3EShape,
 	escapeXml,
-	renderEmptySvg,
-	renderPlatformCardSvg,
-	renderSponsorsSvg,
+	estimatePixelWidth,
+	estimateVisualWidth,
+	firstInitial,
+	truncateLabel,
+	truncateToPixelWidth,
+	validateDataUri,
+} from "./src/svg-shapes.mjs";
+export {
+	renderCardStyle,
 	renderStyle,
+	renderWallStyle,
+	SVG_STYLE,
+} from "./src/svg-styles.mjs";
+export {
+	renderEmptySvg,
+	renderSponsorsSvg,
 	renderTierSection,
 	resolveTierGroups,
-	SVG_STYLE,
 	sortSponsors,
-	truncateLabel,
-} from "./src/svg.mjs";
+} from "./src/svg-wall.mjs";
 
 function isExecutedDirectly() {
 	const entry = process.argv[1];

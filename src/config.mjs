@@ -1,7 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 
 export const GRAPHQL_URL = "https://api.github.com/graphql";
 export const OPENCOLLECTIVE_GRAPHQL_URL =
@@ -12,6 +10,12 @@ export const DEFAULT_EXTRA_PATH = ".github/sponsors.json";
 export const DEFAULT_KOFI_URL = "https://ko-fi.com";
 export const FEATURED_THRESHOLD = 25;
 export const ACTIVE_WINDOW_DAYS = 35;
+export const DEFAULT_MAX_SVG_BYTES = 3_800_000;
+
+const TIER_LABEL_ALIGNS = Object.freeze({
+	CENTER: "center",
+	LEFT: "left",
+});
 
 export const PLATFORMS = Object.freeze({
 	GITHUB: "github",
@@ -20,6 +24,12 @@ export const PLATFORMS = Object.freeze({
 	POLAR: "polar",
 	PATREON: "patreon",
 });
+
+export const SVG_THEMES = Object.freeze({
+	EXPRESSIVE: "expressive",
+	CLASSIC: "classic",
+});
+export const DEFAULT_THEME = SVG_THEMES.EXPRESSIVE;
 
 export const KOFI_TIER_PRICES = Object.freeze({
 	"$1 a month": 1,
@@ -200,6 +210,11 @@ export class SponsorsConfig {
 		overrides = {},
 		tiers = null,
 		include_past = false,
+		theme = DEFAULT_THEME,
+		split_themes = false,
+		tier_label_align = TIER_LABEL_ALIGNS.CENTER,
+		max_width = null,
+		max_svg_bytes = DEFAULT_MAX_SVG_BYTES,
 	} = {}) {
 		this.featured_threshold = Number(featured_threshold);
 		this.active_window_days = Number(active_window_days);
@@ -216,6 +231,21 @@ export class SponsorsConfig {
 		this.overrides = { ...(overrides || {}) };
 		this.tiers = Array.isArray(tiers) ? tiers : null;
 		this.include_past = Boolean(include_past);
+		this.theme = normalizeTheme(theme);
+		this.split_themes = Boolean(split_themes);
+		this.tier_label_align = normalizeTierLabelAlign(tier_label_align);
+		const parsedMaxWidth =
+			max_width != null ? Math.trunc(Number(max_width)) : Number.NaN;
+		this.max_width =
+			Number.isFinite(parsedMaxWidth) && parsedMaxWidth >= 1
+				? parsedMaxWidth
+				: null;
+		const parsedMaxSvg =
+			max_svg_bytes != null ? Math.trunc(Number(max_svg_bytes)) : Number.NaN;
+		this.max_svg_bytes =
+			Number.isFinite(parsedMaxSvg) && parsedMaxSvg >= 1
+				? parsedMaxSvg
+				: DEFAULT_MAX_SVG_BYTES;
 		Object.freeze(this);
 	}
 }
@@ -247,19 +277,78 @@ function addNormalizedItems(targetSet, items) {
 	}
 }
 
-function mergeTierPrices(targetTiers, rawTiers) {
-	if (!rawTiers || typeof rawTiers !== "object") return;
-	for (const [k, v] of Object.entries(rawTiers)) {
-		targetTiers[String(k).trim().toLowerCase()] = Math.trunc(Number(v));
+function resolveMergedKofiTiers(rawDoc) {
+	const merged = { ...KOFI_TIER_PRICES };
+	const sources = [rawDoc?.kofi_tiers];
+	const envTiers = (process.env.SPONSORS_KOFI_TIERS || "").trim();
+	if (envTiers) sources.push(JSON.parse(envTiers));
+	for (const rawTiers of sources) {
+		if (!rawTiers || typeof rawTiers !== "object") continue;
+		for (const [k, v] of Object.entries(rawTiers)) {
+			merged[String(k).trim().toLowerCase()] = Math.trunc(Number(v));
+		}
 	}
+	return merged;
 }
 
-function readRawSponsorsConfigDoc(configPath) {
-	if (!configPath || !existsSync(configPath)) return null;
-	const rawDoc = JSON.parse(readFileSync(configPath, "utf-8"));
-	return rawDoc && typeof rawDoc === "object" && !Array.isArray(rawDoc)
-		? rawDoc
-		: null;
+function resolveMergedExclusions(rawDoc, exclude) {
+	const merged = new Set();
+	if (Array.isArray(rawDoc?.exclude)) {
+		addNormalizedItems(merged, rawDoc.exclude);
+	}
+	const envExclude = (
+		process.env.SPONSORS_EXCLUDE ||
+		getInput("exclude") ||
+		""
+	).trim();
+	if (envExclude) addNormalizedItems(merged, envExclude.split(","));
+	if (Array.isArray(exclude)) addNormalizedItems(merged, exclude);
+	return merged;
+}
+
+function parseBoolOption(explicit, envRaw, docVal) {
+	if (explicit != null) return Boolean(explicit);
+	const clean = String(envRaw || "")
+		.trim()
+		.toLowerCase();
+	if (clean === "true" || clean === "1") return true;
+	if (clean === "false" || clean === "0") return false;
+	return Boolean(docVal);
+}
+
+function parseIntOption(explicit, envRaw, docVal, fallback) {
+	const raw = explicit ?? (String(envRaw || "").trim() || docVal);
+	if (raw == null || raw === "") return fallback;
+	const num = Number(raw);
+	return Number.isFinite(num) ? Math.trunc(num) : fallback;
+}
+
+function loadConfigFileFields(configPath) {
+	let rawDoc = null;
+	if (configPath && existsSync(configPath)) {
+		const parsed = JSON.parse(readFileSync(configPath, "utf-8"));
+		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+			rawDoc = parsed;
+		}
+	}
+	const allowedHosts = Array.isArray(rawDoc?.allowed_hosts)
+		? expandAllowedHosts(rawDoc.allowed_hosts)
+		: new Set(ALLOWED_SPONSOR_HOSTS);
+	const envHosts = (process.env.SPONSORS_ALLOWED_HOSTS || "").trim();
+	if (envHosts) {
+		for (const h of expandAllowedHosts(envHosts.split(","))) {
+			allowedHosts.add(h);
+		}
+	}
+	const overrides = {};
+	if (rawDoc?.overrides && typeof rawDoc.overrides === "object") {
+		for (const [k, v] of Object.entries(rawDoc.overrides)) {
+			if (v && typeof v === "object") {
+				overrides[String(k).trim().toLowerCase()] = v;
+			}
+		}
+	}
+	return { rawDoc, allowedHosts, overrides };
 }
 
 export function loadSponsorsConfig(
@@ -269,221 +358,86 @@ export function loadSponsorsConfig(
 		activeWindowDays = null,
 		exclude = null,
 		includePast = null,
+		theme = null,
+		splitThemes = null,
+		tierLabelAlign = null,
+		maxWidth = null,
+		maxSvgBytes = null,
 	} = {},
 ) {
-	const rawDoc = readRawSponsorsConfigDoc(configPath);
-	const mergedTiers = { ...KOFI_TIER_PRICES };
-	mergeTierPrices(mergedTiers, rawDoc?.kofi_tiers);
-
-	const envTiers = (process.env.SPONSORS_KOFI_TIERS || "").trim();
-	if (envTiers) mergeTierPrices(mergedTiers, JSON.parse(envTiers));
-
-	const mergedHosts = Array.isArray(rawDoc?.allowed_hosts)
-		? expandAllowedHosts(rawDoc.allowed_hosts)
-		: new Set(ALLOWED_SPONSOR_HOSTS);
-	const envHosts = (process.env.SPONSORS_ALLOWED_HOSTS || "").trim();
-	if (envHosts) {
-		for (const h of expandAllowedHosts(envHosts.split(","))) mergedHosts.add(h);
-	}
-
-	const mergedExclude = new Set();
-	if (Array.isArray(rawDoc?.exclude)) {
-		addNormalizedItems(mergedExclude, rawDoc.exclude);
-	}
-	const envExclude = (
-		process.env.SPONSORS_EXCLUDE ||
-		getInput("exclude") ||
-		""
+	const { rawDoc, allowedHosts, overrides } = loadConfigFileFields(configPath);
+	const envTheme = (process.env.SPONSORS_THEME || getInput("theme")).trim();
+	const envAlign = (
+		process.env.SPONSORS_TIER_LABEL_ALIGN || getInput("tier-label-align")
 	).trim();
-	if (envExclude) addNormalizedItems(mergedExclude, envExclude.split(","));
-	if (Array.isArray(exclude)) addNormalizedItems(mergedExclude, exclude);
-
-	const mergedOverrides = {};
-	if (rawDoc?.overrides && typeof rawDoc.overrides === "object") {
-		for (const [k, v] of Object.entries(rawDoc.overrides)) {
-			if (v && typeof v === "object") {
-				mergedOverrides[String(k).trim().toLowerCase()] = v;
-			}
-		}
-	}
-
-	const envThreshold = (
-		process.env.SPONSORS_FEATURED_THRESHOLD || getInput("featured-threshold")
-	).trim();
-	const envWindow = (
-		process.env.SPONSORS_ACTIVE_WINDOW_DAYS || getInput("active-window-days")
-	).trim();
-	const envIncludePast = (
-		process.env.SPONSORS_INCLUDE_PAST || getInput("include-past")
-	)
-		.trim()
-		.toLowerCase();
-
-	const resolvedThreshold = Math.trunc(
-		Number(
-			featuredThreshold ??
-				(envThreshold || rawDoc?.featured_threshold || FEATURED_THRESHOLD),
-		),
-	);
-	const resolvedWindow = Math.trunc(
-		Number(
-			activeWindowDays ??
-				(envWindow || rawDoc?.active_window_days || ACTIVE_WINDOW_DAYS),
-		),
-	);
-	const resolvedIncludePast =
-		includePast != null
-			? Boolean(includePast)
-			: envIncludePast === "true" ||
-				envIncludePast === "1" ||
-				Boolean(rawDoc?.include_past);
 
 	return new SponsorsConfig({
-		featured_threshold: resolvedThreshold,
-		active_window_days: resolvedWindow,
-		kofi_tiers: mergedTiers,
-		allowed_hosts: mergedHosts,
-		exclude: mergedExclude,
-		overrides: mergedOverrides,
+		featured_threshold: parseIntOption(
+			featuredThreshold,
+			process.env.SPONSORS_FEATURED_THRESHOLD || getInput("featured-threshold"),
+			rawDoc?.featured_threshold,
+			FEATURED_THRESHOLD,
+		),
+		active_window_days: parseIntOption(
+			activeWindowDays,
+			process.env.SPONSORS_ACTIVE_WINDOW_DAYS || getInput("active-window-days"),
+			rawDoc?.active_window_days,
+			ACTIVE_WINDOW_DAYS,
+		),
+		kofi_tiers: resolveMergedKofiTiers(rawDoc),
+		allowed_hosts: allowedHosts,
+		exclude: resolveMergedExclusions(rawDoc, exclude),
+		overrides,
 		tiers: Array.isArray(rawDoc?.tiers) ? rawDoc.tiers : null,
-		include_past: resolvedIncludePast,
+		include_past: parseBoolOption(
+			includePast,
+			process.env.SPONSORS_INCLUDE_PAST || getInput("include-past"),
+			rawDoc?.include_past,
+		),
+		theme: normalizeTheme(theme || envTheme || rawDoc?.theme || DEFAULT_THEME),
+		split_themes: parseBoolOption(
+			splitThemes,
+			process.env.SPONSORS_SPLIT_THEMES || getInput("split-themes"),
+			rawDoc?.split_themes,
+		),
+		tier_label_align: normalizeTierLabelAlign(
+			tierLabelAlign ||
+				envAlign ||
+				rawDoc?.tier_label_align ||
+				TIER_LABEL_ALIGNS.CENTER,
+		),
+		max_width: parseIntOption(
+			maxWidth,
+			process.env.SPONSORS_MAX_WIDTH || getInput("max-width"),
+			rawDoc?.max_width,
+			null,
+		),
+		max_svg_bytes: parseIntOption(
+			maxSvgBytes,
+			process.env.SPONSORS_MAX_SVG_BYTES || getInput("max-svg-bytes"),
+			rawDoc?.max_svg_bytes,
+			DEFAULT_MAX_SVG_BYTES,
+		),
 	});
 }
 
-function detectGitHubOwnerFromGit(repoDir = process.cwd()) {
-	try {
-		const stdout = execFileSync("git", ["remote", "get-url", "origin"], {
-			cwd: repoDir,
-			timeout: 10000,
-			encoding: "utf-8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
-		const match = stdout.match(/github\.com[:/]([^/\s]+)\//i);
-		if (match) return match[1].trim();
-	} catch {
-		// No git remote configured
-	}
-	return "";
-}
-
-export function parseFundingFile(fundingPath) {
-	const result = {
-		github: "",
-		ko_fi: "",
-		open_collective: "",
-		polar: "",
-		patreon: "",
-		buy_me_a_coffee: "",
-		liberapay: "",
-		platforms: [],
-	};
-	if (!fundingPath || !existsSync(fundingPath)) {
-		return result;
-	}
-
-	let currentKey = "";
-	for (const rawLine of readFileSync(fundingPath, "utf-8").split(/\r?\n/)) {
-		const line = rawLine.split("#", 1)[0].trim();
-		if (!line) continue;
-
-		if (line.startsWith("-") && currentKey) {
-			const itemVal = line
-				.slice(1)
-				.trim()
-				.replace(/^['"]|['"]$/g, "");
-			if (itemVal && currentKey in result && !result[currentKey]) {
-				result[currentKey] = itemVal;
-				if (!result.platforms.includes(currentKey)) {
-					result.platforms.push(currentKey);
-				}
-			}
-			continue;
-		}
-
-		const colonIdx = line.indexOf(":");
-		if (colonIdx === -1) continue;
-		const key = line.slice(0, colonIdx).trim().toLowerCase();
-		const rawVal = line.slice(colonIdx + 1).trim();
-		currentKey = key;
-		if (!rawVal) continue;
-
-		const val = rawVal
-			.replace(/^\[|\]$/g, "")
-			.split(",", 1)[0]
-			.trim()
-			.replace(/^['"]|['"]$/g, "");
-		if (val && key in result && !result[key]) {
-			result[key] = val;
-			if (!result.platforms.includes(key)) {
-				result.platforms.push(key);
-			}
-		}
-	}
-	return result;
-}
-
-export function loadFundingDefaults(
-	fundingPath = DEFAULT_FUNDING_PATH,
-	repoDir = null,
-) {
-	const envGh = (process.env.GITHUB_LOGIN || getInput("login")).trim();
-	const envKofi = (process.env.KOFI_HANDLE || getInput("kofi")).trim();
-	const envOc = (
-		process.env.OPENCOLLECTIVE_SLUG || getInput("opencollective")
-	).trim();
-
-	let envOwner = (process.env.GITHUB_REPOSITORY_OWNER || "").trim();
-	if (!envOwner) {
-		const repoEnv = (process.env.GITHUB_REPOSITORY || "").trim();
-		if (repoEnv.includes("/")) {
-			envOwner = repoEnv.split("/", 1)[0].trim();
-		}
-	}
-
-	const parsed = parseFundingFile(fundingPath);
-	const resolvedDir =
-		repoDir || (fundingPath ? dirname(dirname(resolve(fundingPath))) : ".");
-	const resolvedGh =
-		envGh ||
-		parsed.github ||
-		detectGitHubOwnerFromGit(resolvedDir) ||
-		envOwner;
-	const resolvedKofi = envKofi || parsed.ko_fi || resolvedGh;
-	const resolvedOc = envOc || parsed.open_collective || "";
-
-	const tuple = [resolvedGh, resolvedKofi];
-	tuple.github = resolvedGh;
-	tuple.kofi = resolvedKofi;
-	tuple.open_collective = resolvedOc;
-	tuple.polar = parsed.polar;
-	tuple.patreon = parsed.patreon;
-	tuple.platforms = parsed.platforms;
-	return tuple;
-}
-
-export function kofiProfileUrl(kofiHandle = "") {
-	const clean = String(kofiHandle || "")
+export function normalizeTheme(raw) {
+	const clean = String(raw || "")
 		.trim()
-		.replace(/^\/+|\/+$/g, "");
-	if (clean.startsWith("https://") || clean.startsWith("http://")) {
-		return clean;
+		.toLowerCase();
+	if (clean === "classic" || clean === "default" || clean === "primer") {
+		return SVG_THEMES.CLASSIC;
 	}
-	return clean ? `https://ko-fi.com/${clean}` : DEFAULT_KOFI_URL;
+	return SVG_THEMES.EXPRESSIVE;
 }
 
-export function parseIsoDatetime(value) {
-	const raw = String(value || "").trim();
-	if (!raw) return null;
-	const normalized = /Z$|[+-]\d{2}:\d{2}$/.test(raw) ? raw : `${raw}Z`;
-	const ms = Date.parse(normalized);
-	return Number.isNaN(ms) ? null : new Date(ms);
-}
-
-export function isExpired(expiresAt, now = null) {
-	const dt = parseIsoDatetime(expiresAt);
-	if (!dt) return false;
-	const ref = now instanceof Date ? now : new Date();
-	return dt.getTime() <= ref.getTime();
+export function normalizeTierLabelAlign(raw) {
+	const clean = String(raw || "")
+		.trim()
+		.toLowerCase();
+	return clean === TIER_LABEL_ALIGNS.LEFT
+		? TIER_LABEL_ALIGNS.LEFT
+		: TIER_LABEL_ALIGNS.CENTER;
 }
 
 export function normalizePlatform(raw) {
@@ -497,38 +451,6 @@ export function normalizePlatform(raw) {
 		return "opencollective";
 	}
 	return clean;
-}
-
-export function sanitizeSponsorUrl(
-	url,
-	platform = "kofi",
-	login = "",
-	{
-		defaultKofiUrl = DEFAULT_KOFI_URL,
-		allowedHosts = ALLOWED_SPONSOR_HOSTS,
-	} = {},
-) {
-	const fallback =
-		platform === PLATFORMS.GITHUB && login
-			? `https://github.com/${encodeURIComponent(login)}`
-			: defaultKofiUrl;
-	const raw = String(url || "").trim();
-	if (!raw) return fallback;
-	try {
-		const parsed = new URL(raw);
-		if (parsed.protocol !== "https:" || !parsed.hostname) {
-			return fallback;
-		}
-		const host = parsed.hostname.toLowerCase();
-		const isAllowed =
-			allowedHosts instanceof Set
-				? allowedHosts.has(host)
-				: Array.from(allowedHosts || []).includes(host);
-		if (!isAllowed) return fallback;
-		return raw;
-	} catch {
-		return fallback;
-	}
 }
 
 export function extractGitHubHandle(combined) {

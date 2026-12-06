@@ -11,31 +11,37 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { populateAvatars } from "./avatars.mjs";
 import {
 	DEFAULT_EXTRA_PATH,
 	DEFAULT_FUNDING_PATH,
 	getInput,
-	kofiProfileUrl,
-	loadFundingDefaults,
 	loadSponsorsConfig,
 	normalizePlatform,
 } from "./config.mjs";
+import { loadFundingDefaults } from "./funding.mjs";
 import { publishToBranch, readBranchFile, syncBranchRef } from "./git.mjs";
 import {
 	ingestKofiPayload,
+	kofiProfileUrl,
 	loadExtraSponsors,
 	pruneExtraSponsorsFile,
 } from "./kofi.mjs";
 import {
 	buildDemoSponsors,
-	fetchOpenCollectiveSponsors,
-	fetchSponsors,
 	hasRecurringSponsors,
 	mergeSponsors,
-	populateAvatars,
+} from "./merge.mjs";
+import {
+	fetchOpenCollectiveSponsors,
+	fetchSponsors,
 	resolveToken,
 } from "./providers.mjs";
-import { renderPlatformCardSvg, renderSponsorsSvg } from "./svg.mjs";
+import { renderPlatformCardSvg } from "./svg-cards.mjs";
+import { renderSponsorsSvg } from "./svg-wall.mjs";
+
+const THEME_MODES_AUTO = Object.freeze(["auto"]);
+const THEME_MODES_SPLIT = Object.freeze(["auto", "light", "dark"]);
 
 const USAGE_TEXT = [
 	"usage: sponsors [options]",
@@ -50,6 +56,8 @@ const USAGE_TEXT = [
 	"  --active-window-days <days>  Rolling active window in days for Ko-fi state (default: 35)",
 	"  --exclude <logins>           Comma-separated logins to exclude",
 	"  --include-past               Include past/inactive GitHub sponsors",
+	"  --theme <expressive|classic> SVG theme preset (default: expressive)",
+	"  --split-themes               Also write static -light.svg and -dark.svg variants",
 	"  --ingest-kofi <json|@file>   Ko-fi webhook payload JSON or @filepath to ingest",
 	"  --branch <name>              Orphan Git branch to update (e.g. badges)",
 	"  --push / --no-push           Force-push updated orphan branch to origin",
@@ -74,6 +82,30 @@ function readGithubEventPayload() {
 	return parsed;
 }
 
+const CLI_OPTIONS = Object.freeze({
+	help: { type: "boolean", short: "h" },
+	login: { type: "string" },
+	kofi: { type: "string" },
+	opencollective: { type: "string" },
+	output: { type: "string", short: "o" },
+	extra: { type: "string" },
+	config: { type: "string" },
+	"featured-threshold": { type: "string" },
+	"active-window-days": { type: "string" },
+	exclude: { type: "string" },
+	"include-past": { type: "boolean" },
+	theme: { type: "string" },
+	"split-themes": { type: "boolean" },
+	"ingest-kofi": { type: "string" },
+	branch: { type: "string" },
+	push: { type: "boolean" },
+	"no-push": { type: "boolean" },
+	"dry-run": { type: "boolean" },
+	demo: { type: "boolean" },
+	ci: { type: "boolean" },
+	"working-directory": { type: "string", short: "C" },
+});
+
 function resolveDryRun(cliDryRun) {
 	if (cliDryRun === true) return true;
 	const raw = getInput("dry-run").toLowerCase();
@@ -86,15 +118,36 @@ function resolveDryRun(cliDryRun) {
 	return false;
 }
 
-function isActionInvocation(values) {
-	return Boolean(
-		values.ci ||
-			(process.env.GITHUB_ACTIONS === "true" &&
-				(getInput("branch") ||
-					getInput("token") ||
-					getInput("push-token") ||
-					getInput("output"))),
+function resolveActionAndBranch(values) {
+	const hasBranchInput = Object.hasOwn(process.env, "INPUT_BRANCH");
+	const hasActionInputs = Boolean(
+		hasBranchInput ||
+			getInput("branch") ||
+			getInput("token") ||
+			getInput("push-token") ||
+			getInput("output"),
 	);
+	const actionMode = Boolean(
+		values.ci || (process.env.GITHUB_ACTIONS === "true" && hasActionInputs),
+	);
+	const dryRun = resolveDryRun(values["dry-run"]);
+	const defaultBranch = hasBranchInput
+		? getInput("branch")
+		: actionMode
+			? "badges"
+			: "";
+	const branch = values.branch ?? defaultBranch;
+	const inputPush = getInput("push").toLowerCase();
+	const defaultPush = inputPush ? inputPush === "true" : actionMode;
+	const pushRequested =
+		values.push !== undefined
+			? Boolean(values.push)
+			: defaultPush && process.env.GITHUB_EVENT_NAME !== "pull_request";
+	const push = Boolean(branch) && !dryRun && !values["no-push"] && pushRequested;
+	const defaultOutput = actionMode
+		? join(process.env.RUNNER_TEMP || tmpdir(), "sponsors", "sponsors.svg")
+		: "sponsors.svg";
+	return { dryRun, branch, push, defaultOutput };
 }
 
 export function parseCliArgs(
@@ -105,45 +158,14 @@ export function parseCliArgs(
 		args: argv,
 		allowPositionals: false,
 		strict: true,
-		options: {
-			help: { type: "boolean", short: "h" },
-			login: { type: "string" },
-			kofi: { type: "string" },
-			opencollective: { type: "string" },
-			output: { type: "string", short: "o" },
-			extra: { type: "string" },
-			config: { type: "string" },
-			"featured-threshold": { type: "string" },
-			"active-window-days": { type: "string" },
-			exclude: { type: "string" },
-			"include-past": { type: "boolean" },
-			"ingest-kofi": { type: "string" },
-			branch: { type: "string" },
-			push: { type: "boolean" },
-			"no-push": { type: "boolean" },
-			"dry-run": { type: "boolean" },
-			demo: { type: "boolean" },
-			ci: { type: "boolean" },
-			"working-directory": { type: "string", short: "C" },
-		},
+		options: CLI_OPTIONS,
 	});
 
-	const actionMode = isActionInvocation(values);
-	const dryRun = resolveDryRun(values["dry-run"]);
-	const inputPush = getInput("push").toLowerCase();
-	const defaultPush =
-		(inputPush ? inputPush === "true" : actionMode) &&
-		process.env.GITHUB_EVENT_NAME !== "pull_request";
-	const push = dryRun
-		? false
-		: values["no-push"]
-			? false
-			: (values.push ?? defaultPush);
-
-	const defaultOutput = actionMode
-		? join(process.env.RUNNER_TEMP || tmpdir(), "sponsors", "sponsors.svg")
-		: "sponsors.svg";
+	const { dryRun, branch, push, defaultOutput } =
+		resolveActionAndBranch(values);
 	const rawExclude = values.exclude ?? getInput("exclude");
+	const featuredRaw = values["featured-threshold"];
+	const windowRaw = values["active-window-days"];
 
 	return {
 		help: Boolean(values.help),
@@ -153,19 +175,14 @@ export function parseCliArgs(
 		output: values.output || getInput("output") || defaultOutput,
 		extra:
 			values.config || values.extra || getInput("config") || DEFAULT_EXTRA_PATH,
-		featuredThreshold:
-			values["featured-threshold"] !== undefined
-				? Number(values["featured-threshold"])
-				: null,
-		activeWindowDays:
-			values["active-window-days"] !== undefined
-				? Number(values["active-window-days"])
-				: null,
+		featuredThreshold: featuredRaw !== undefined ? Number(featuredRaw) : null,
+		activeWindowDays: windowRaw !== undefined ? Number(windowRaw) : null,
 		exclude: rawExclude ? rawExclude.split(",") : null,
 		includePast: values["include-past"] ?? null,
+		theme: values.theme || "",
+		splitThemes: values["split-themes"] ?? null,
 		ingestKofi: values["ingest-kofi"] || "",
-		branch:
-			values.branch ?? ( getInput("branch") || (actionMode ? "badges" : "") ),
+		branch,
 		push,
 		dryRun,
 		demo: Boolean(values.demo),
@@ -175,34 +192,42 @@ export function parseCliArgs(
 	};
 }
 
-function writeActionOutputs(entries) {
-	const outFile = process.env.GITHUB_OUTPUT;
-	if (!outFile) return;
-	const lines = Object.entries(entries).map(([key, value]) => {
-		const strVal = String(value ?? "");
-		if (/[\r\n]/.test(key) || /[\r\n]/.test(strVal)) {
-			throw new Error(`Invalid newline in GitHub output "${key}"`);
-		}
-		return `${key}=${strVal}`;
-	});
-	appendFileSync(outFile, `${lines.join("\n")}\n`, "utf-8");
-}
-
-function writeStepSummary({
+function writeActionReport({
 	sponsors,
 	hasMonthly,
+	outPath,
+	wallPaths,
 	cardPaths,
 	branch,
 	push,
 	dryRun,
 }) {
+	const outFile = process.env.GITHUB_OUTPUT;
+	if (outFile) {
+		const entries = {
+			sponsors_count: sponsors.length,
+			has_recurring: hasMonthly,
+			dry_run: dryRun,
+			svg_path: outPath,
+			cards: cardPaths.join(","),
+		};
+		const lines = Object.entries(entries).map(([key, value]) => {
+			const strVal = String(value ?? "");
+			if (/[\r\n]/.test(key) || /[\r\n]/.test(strVal)) {
+				throw new Error(`Invalid newline in GitHub output "${key}"`);
+			}
+			return `${key}=${strVal}`;
+		});
+		appendFileSync(outFile, `${lines.join("\n")}\n`, "utf-8");
+	}
+
 	const summaryPath = process.env.GITHUB_STEP_SUMMARY;
 	if (!summaryPath) return;
 	const heading = dryRun
 		? "### Dry run: Sponsors SVG"
 		: "### Sponsors SVG updated";
-	const files = ["sponsors.svg", ...cardPaths.map((p) => basename(p))]
-		.map((f) => `\`${f}\``)
+	const files = [...wallPaths, ...cardPaths]
+		.map((p) => `\`${basename(p)}\``)
 		.join(", ");
 	const targetLine = branch
 		? `- **Target branch:** \`${branch}\`${dryRun ? " *(dry-run, not updated)*" : push ? " *(pushed to origin)*" : " *(local ref only)*"}`
@@ -283,17 +308,40 @@ function resolveRawKofiPayload(args) {
 	return null;
 }
 
-async function maybeIngestKofi(args, ingestTarget, { defaultKofiUrl, cfg }) {
-	const kofiPayload = resolveRawKofiPayload(args);
-	if (kofiPayload && typeof kofiPayload === "object") {
-		await ingestKofiPayload(kofiPayload, ingestTarget, {
-			defaultKofiUrl,
-			config: cfg,
-		});
+function writeWallSvgs(outPath, sponsors, cfg) {
+	const modes = cfg.split_themes ? THEME_MODES_SPLIT : THEME_MODES_AUTO;
+	const written = [];
+	for (const mode of modes) {
+		const targetPath =
+			mode === "auto"
+				? outPath
+				: /\.svg$/i.test(outPath)
+					? outPath.replace(/\.svg$/i, `-${mode}.svg`)
+					: `${outPath}-${mode}.svg`;
+		writeFileSync(
+			targetPath,
+			renderSponsorsSvg(sponsors, {
+				featuredThreshold: cfg.featured_threshold,
+				tiers: cfg.tiers,
+				theme: cfg.theme,
+				mode,
+				tierLabelAlign: cfg.tier_label_align,
+				maxWidth: cfg.max_width,
+			}),
+			"utf-8",
+		);
+		written.push(targetPath);
 	}
+	return written;
 }
 
-function writePlatformCardSvgs(outDir, platforms, hasMonthly) {
+function writePlatformCardSvgs(
+	outDir,
+	platforms,
+	hasMonthly,
+	theme,
+	splitThemes = false,
+) {
 	const cardPlatforms = ["github", "kofi"];
 	for (const p of platforms || []) {
 		const norm = normalizePlatform(p);
@@ -304,15 +352,28 @@ function writePlatformCardSvgs(outDir, platforms, hasMonthly) {
 			cardPlatforms.push(norm);
 		}
 	}
-	return cardPlatforms.map((platform) => {
-		const cardPath = join(outDir, `sponsor-${platform}.svg`);
-		writeFileSync(
-			cardPath,
-			renderPlatformCardSvg(platform, { hasMonthlySponsors: hasMonthly }),
-			"utf-8",
-		);
-		return cardPath;
-	});
+	const modes = splitThemes ? THEME_MODES_SPLIT : THEME_MODES_AUTO;
+	const written = [];
+	for (const platform of cardPlatforms) {
+		for (const mode of modes) {
+			const fileName =
+				mode === "auto"
+					? `sponsor-${platform}.svg`
+					: `sponsor-${platform}-${mode}.svg`;
+			const cardPath = join(outDir, fileName);
+			writeFileSync(
+				cardPath,
+				renderPlatformCardSvg(platform, {
+					hasMonthlySponsors: hasMonthly,
+					theme,
+					mode,
+				}),
+				"utf-8",
+			);
+			written.push(cardPath);
+		}
+	}
+	return written;
 }
 
 async function collectAllSponsors({
@@ -326,26 +387,27 @@ async function collectAllSponsors({
 		args.dryRun && !args.branch
 			? [statePath]
 			: [extraPath, ...(statePath ? [statePath] : [])];
-	const extraSponsors = await loadExtraSponsors(null, null, {
-		extraPaths,
-		defaultKofiUrl,
-		config: cfg,
-		fetchAvatars: false,
-	});
-	const baseSponsors = args.demo
-		? buildDemoSponsors()
-		: await fetchSponsors(args.login, resolveToken(), {
-				featuredThreshold: cfg.featured_threshold,
-				includePast: cfg.include_past,
-				fetchAvatars: false,
-			});
-	const ocSponsors =
+	const [extraSponsors, baseSponsors, ocSponsors] = await Promise.all([
+		loadExtraSponsors(null, null, {
+			extraPaths,
+			defaultKofiUrl,
+			config: cfg,
+			fetchAvatars: false,
+		}),
+		args.demo
+			? buildDemoSponsors()
+			: fetchSponsors(args.login, resolveToken(), {
+					featuredThreshold: cfg.featured_threshold,
+					includePast: cfg.include_past,
+					fetchAvatars: false,
+				}),
 		!args.demo && args.opencollective
-			? await fetchOpenCollectiveSponsors(args.opencollective, {
+			? fetchOpenCollectiveSponsors(args.opencollective, {
 					featuredThreshold: cfg.featured_threshold,
 					fetchAvatars: false,
 				})
-			: [];
+			: [],
+	]);
 	const merged = mergeSponsors(baseSponsors, ocSponsors, extraSponsors, {
 		config: cfg,
 	});
@@ -354,6 +416,7 @@ async function collectAllSponsors({
 		: populateAvatars(merged, {
 				featuredThreshold: cfg.featured_threshold,
 				tiers: cfg.tiers,
+				maxSvgBytes: cfg.max_svg_bytes,
 			});
 }
 
@@ -393,6 +456,8 @@ function resolveCliContext(argv) {
 		activeWindowDays: args.activeWindowDays,
 		exclude: args.exclude,
 		includePast: args.includePast,
+		theme: args.theme || null,
+		splitThemes: args.splitThemes,
 	});
 	const outPath = resolve(workDir, args.output);
 	const outDir = dirname(outPath);
@@ -437,10 +502,13 @@ export async function main(argv = process.argv.slice(2)) {
 			defaultKofiUrl,
 			cfg,
 		});
-		await maybeIngestKofi(args, statePath || extraPath, {
-			defaultKofiUrl,
-			cfg,
-		});
+		const kofiPayload = resolveRawKofiPayload(args);
+		if (kofiPayload && typeof kofiPayload === "object") {
+			await ingestKofiPayload(kofiPayload, statePath || extraPath, {
+				defaultKofiUrl,
+				config: cfg,
+			});
+		}
 		const sponsors = await collectAllSponsors({
 			args,
 			extraPath,
@@ -449,41 +517,38 @@ export async function main(argv = process.argv.slice(2)) {
 			cfg,
 		});
 		const hasMonthly = hasRecurringSponsors(sponsors);
-		writeFileSync(
-			outPath,
-			renderSponsorsSvg(sponsors, {
-				featuredThreshold: cfg.featured_threshold,
-				tiers: cfg.tiers,
-			}),
-			"utf-8",
-		);
+		const wallPaths = writeWallSvgs(outPath, sponsors, cfg);
+		const cardPlatforms = [
+			...new Set([
+				...fundingDefaults.platforms,
+				...(args.opencollective ? ["opencollective"] : []),
+			]),
+		];
 		const cardPaths = writePlatformCardSvgs(
 			outDir,
-			fundingDefaults.platforms,
+			cardPlatforms,
 			hasMonthly,
+			cfg.theme,
+			cfg.split_themes,
 		);
+		const allWritten = [...wallPaths, ...cardPaths];
 		process.stdout.write(
-			`Wrote ${outPath}, ${cardPaths.join(", ")} (${sponsors.length} public sponsor(s), recurring=${hasMonthly}${args.dryRun ? ", dry-run=true" : ""})\n`,
+			`Wrote ${allWritten.join(", ")} (${sponsors.length} public sponsor(s), recurring=${hasMonthly}${args.dryRun ? ", dry-run=true" : ""})\n`,
 		);
 		if (args.branch && statePath && !args.dryRun) {
 			publishToBranch(
-				[outPath, ...cardPaths, statePath],
+				[...wallPaths, ...cardPaths, statePath],
 				args.branch,
 				args.push,
 				workDir,
 				{ alreadySynced: true, remoteSha },
 			);
 		}
-		writeActionOutputs({
-			sponsors_count: sponsors.length,
-			has_recurring: hasMonthly,
-			dry_run: args.dryRun,
-			svg_path: outPath,
-			cards: cardPaths.join(","),
-		});
-		writeStepSummary({
+		writeActionReport({
 			sponsors,
 			hasMonthly,
+			outPath,
+			wallPaths,
 			cardPaths,
 			branch: args.branch,
 			push: args.push,

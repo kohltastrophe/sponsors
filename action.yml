@@ -62,7 +62,15 @@ inputs:
   include-past:
     description: "Include past/inactive GitHub sponsors"
     required: false
-    default: "false"
+    default: ""
+  theme:
+    description: "SVG theme preset (expressive or classic)"
+    required: false
+    default: ""
+  split_themes:
+    description: "Emit static -light.svg and -dark.svg variants alongside auto-themed SVGs for <picture> embeds"
+    required: false
+    default: ""
   kofi-payload:
     description: "JSON string of a Ko-fi webhook payload to ingest (auto-reads client_payload.kofi on repository_dispatch)"
     required: false
