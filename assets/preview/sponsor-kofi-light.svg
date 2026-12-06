@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 422 90" width="422" height="90" role="img" aria-label="Support on Ko-fi">
+  <style>
+    .font {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tile {
+      animation: m3e-card-scale 500ms cubic-bezier(0.38, 1.21, 0.22, 1.00) var(--d, 0ms) both, m3e-fade 200ms cubic-bezier(0.34, 0.80, 0.34, 1.00) var(--d, 0ms) both;
+      animation-timing-function: linear(0, 0.134 6.3%, 0.383 12.5%, 0.619 18.8%, 0.796 25%, 0.909 31.3%, 0.973 37.5%, 1.003 43.8%, 1.014 50%, 1.015 56.3%, 1.012 62.5%, 1.008 68.8%, 1.005 75%, 1.002 81.3%, 1.001 87.5%, 1 93.8%, 1), linear(0, 0.144 8.3%, 0.385 16.7%, 0.594 25%, 0.745 33.3%, 0.845 41.7%, 0.908 50%, 0.947 58.3%, 0.969 66.7%, 0.983 75%, 0.99 83.3%, 0.995 91.7%, 1);
+    }
+    .medallion-in {
+      animation: m3e-pop 350ms cubic-bezier(0.42, 1.67, 0.21, 0.90) calc(var(--d, 0ms) + 45ms) both, m3e-fade 150ms cubic-bezier(0.31, 0.94, 0.34, 1.00) calc(var(--d, 0ms) + 45ms) both;
+      animation-timing-function: linear(0, 0.147 6.3%, 0.44 12.5%, 0.726 18.8%, 0.934 25%, 1.05 31.3%, 1.092 37.5%, 1.088 43.8%, 1.063 50%, 1.035 56.3%, 1.012 62.5%, 0.998 68.8%, 0.992 75%, 0.991 81.3%, 0.993 87.5%, 0.996 93.8%, 1), linear(0, 0.181 8.3%, 0.456 16.7%, 0.672 25%, 0.813 33.3%, 0.897 41.7%, 0.945 50%, 0.971 58.3%, 0.985 66.7%, 0.992 75%, 0.996 83.3%, 0.998 91.7%, 1);
+    }
+    .copy-in {
+      animation: m3e-rise 500ms cubic-bezier(0.38, 1.21, 0.22, 1.00) calc(var(--d, 0ms) + 70ms) both, m3e-fade 200ms cubic-bezier(0.34, 0.80, 0.34, 1.00) calc(var(--d, 0ms) + 70ms) both;
+      animation-timing-function: linear(0, 0.134 6.3%, 0.383 12.5%, 0.619 18.8%, 0.796 25%, 0.909 31.3%, 0.973 37.5%, 1.003 43.8%, 1.014 50%, 1.015 56.3%, 1.012 62.5%, 1.008 68.8%, 1.005 75%, 1.002 81.3%, 1.001 87.5%, 1 93.8%, 1), linear(0, 0.144 8.3%, 0.385 16.7%, 0.594 25%, 0.745 33.3%, 0.845 41.7%, 0.908 50%, 0.947 58.3%, 0.969 66.7%, 0.983 75%, 0.99 83.3%, 0.995 91.7%, 1);
+    }
+    .pill-in {
+      animation: m3e-pill-pop 350ms cubic-bezier(0.42, 1.67, 0.21, 0.90) calc(var(--d, 0ms) + 100ms) both, m3e-fade 150ms cubic-bezier(0.31, 0.94, 0.34, 1.00) calc(var(--d, 0ms) + 100ms) both;
+      animation-timing-function: linear(0, 0.147 6.3%, 0.44 12.5%, 0.726 18.8%, 0.934 25%, 1.05 31.3%, 1.092 37.5%, 1.088 43.8%, 1.063 50%, 1.035 56.3%, 1.012 62.5%, 0.998 68.8%, 0.992 75%, 0.991 81.3%, 0.993 87.5%, 0.996 93.8%, 1), linear(0, 0.181 8.3%, 0.456 16.7%, 0.672 25%, 0.813 33.3%, 0.897 41.7%, 0.945 50%, 0.971 58.3%, 0.985 66.7%, 0.992 75%, 0.996 83.3%, 0.998 91.7%, 1);
+    }
+    .wm-spin-cw { animation: m3e-spin-cw 56s linear infinite; }
+    .wm-spin-ccw { animation: m3e-spin-ccw 60s linear infinite; }
+    .frame-spin-cw { animation: m3e-spin-cw 48s linear infinite; }
+    .frame-spin-ccw { animation: m3e-spin-ccw 52s linear infinite; }
+    .frame-breathe { animation: m3e-frame-breathe 10s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate; }
+    .icon-pulse-github { animation: m3e-heart 5.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) 550ms infinite; }
+    .icon-float-kofi { animation: m3e-float 5.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) 550ms infinite alternate; }
+    .icon-breathe { animation: m3e-breathe 5.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) 550ms infinite alternate; }
+    @keyframes m3e-fade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes m3e-card-scale { from { transform: scale(0.95); } to { transform: none; } }
+    @keyframes m3e-pop { from { transform: scale(0.76) rotate(-10deg); } to { transform: none; } }
+    @keyframes m3e-rise { from { transform: translateY(8px); } to { transform: none; } }
+    @keyframes m3e-pill-pop { from { transform: scale(0.88); } to { transform: none; } }
+    @keyframes m3e-spin-cw { to { transform: rotate(360deg); } }
+    @keyframes m3e-spin-ccw { to { transform: rotate(-360deg); } }
+    @keyframes m3e-frame-breathe { from { transform: scale(0.97) rotate(-2deg); } to { transform: scale(1.04) rotate(2deg); } }
+    @keyframes m3e-heart { 0%, 68%, 100% { transform: scale(1); } 75% { transform: scale(1.09); animation-timing-function: cubic-bezier(0.42, 1.67, 0.21, 0.90); } 82% { transform: scale(1); } 89% { transform: scale(1.055); animation-timing-function: cubic-bezier(0.42, 1.67, 0.21, 0.90); } }
+    @keyframes m3e-float { from { transform: translateY(0.7px); } to { transform: translateY(-1.1px); } }
+    @keyframes m3e-breathe { from { transform: scale(0.97); } to { transform: scale(1.04); } }
+    @media (prefers-reduced-motion: reduce) {
+      .tile, .medallion-in, .copy-in, .pill-in, .wm-spin-cw, .wm-spin-ccw, .frame-spin-cw, .frame-spin-ccw, .frame-breathe, .icon-pulse-github, .icon-float-kofi, .icon-breathe { animation: none; opacity: 1; transform: none; }
+    }
+    .cta-title { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
+    .cta-sub { font-size: 12px; font-weight: 400; }
+    .cta-pill-text-kofi { font-size: 12px; font-weight: 600; letter-spacing: -0.01em; }
+    .cta-card-kofi { fill: #f7e7e4; }
+    .cta-wash-peak-kofi { stop-color: #dc4a2e; stop-opacity: 0.12; }
+    .cta-wash-mid-kofi { stop-color: #dc4a2e; stop-opacity: 0.045; }
+    .cta-wash-end-kofi { stop-color: #dc4a2e; stop-opacity: 0; }
+    .cta-title, .cta-title-kofi { fill: #11141c; }
+    .cta-sub, .cta-sub-kofi { fill: #685764; }
+    .cta-watermark-kofi { fill: #dc4a2e; fill-opacity: 0.09; }
+    .cta-slot-kofi { fill: #f6cdc4; }
+    .cta-icon-kofi { fill: #c2361c; }
+    .cta-pill-kofi { fill: #c2361c; }
+    .cta-pill-text-kofi { fill: #ffffff; }
+  </style>
+  <defs>
+    <clipPath id="cta-clip"><path d="M 24 1 H 398 A 20 20 0 0 1 418 21 V 69 A 20 20 0 0 1 398 89 H 24 A 20 20 0 0 1 4 69 V 21 A 20 20 0 0 1 24 1 Z" /></clipPath>
+    <radialGradient id="cta-wash-kofi" cx="14%" cy="8%" r="74%" fx="14%" fy="8%"><stop class="cta-wash-peak-kofi" offset="0%" /><stop class="cta-wash-mid-kofi" offset="48%" /><stop class="cta-wash-end-kofi" offset="100%" /></radialGradient>
+  </defs>
+  <g transform="translate(211, 45)">
+    <g class="tile" style="--d:50ms">
+      <g transform="translate(-211, -45)">
+        <path class="cta-card cta-card-kofi" d="M 24 1 H 398 A 20 20 0 0 1 418 21 V 69 A 20 20 0 0 1 398 89 H 24 A 20 20 0 0 1 4 69 V 21 A 20 20 0 0 1 24 1 Z" />
+        <g clip-path="url(#cta-clip)">
+          <rect x="4" y="1" width="414" height="88" fill="url(#cta-wash-kofi)" />
+          <g transform="translate(404, 95)">
+            <path class="cta-watermark-kofi wm-spin-ccw" d="M 38.18 38.18 C 28.06 48.31 10.80 40.74 0.00 40.74 C -10.80 40.74 -28.06 48.31 -38.18 38.18 C -48.31 28.06 -40.74 10.80 -40.74 0.00 C -40.74 -10.80 -48.31 -28.06 -38.18 -38.18 C -28.06 -48.31 -10.80 -40.74 -0.00 -40.74 C 10.80 -40.74 28.06 -48.31 38.18 -38.18 C 48.31 -28.06 40.74 -10.80 40.74 -0.00 C 40.74 10.80 48.31 28.06 38.18 38.18 Z" />
+          </g>
+          <g transform="translate(42, 45)">
+            <g class="medallion-in">
+              <path class="cta-slot-kofi frame-spin-cw" d="M 22.00 0.00 C 22.00 2.89 17.01 4.56 16.13 6.68 C 15.26 8.80 17.60 13.51 15.56 15.56 C 13.51 17.60 8.80 15.26 6.68 16.13 C 4.56 17.01 2.89 22.00 0.00 22.00 C -2.89 22.00 -4.56 17.01 -6.68 16.13 C -8.80 15.26 -13.51 17.60 -15.56 15.56 C -17.60 13.51 -15.26 8.80 -16.13 6.68 C -17.01 4.56 -22.00 2.89 -22.00 0.00 C -22.00 -2.89 -17.01 -4.56 -16.13 -6.68 C -15.26 -8.80 -17.60 -13.51 -15.56 -15.56 C -13.51 -17.60 -8.80 -15.26 -6.68 -16.13 C -4.56 -17.01 -2.89 -22.00 -0.00 -22.00 C 2.89 -22.00 4.56 -17.01 6.68 -16.13 C 8.80 -15.26 13.51 -17.60 15.56 -15.56 C 17.60 -13.51 15.26 -8.80 16.13 -6.68 C 17.01 -4.56 22.00 -2.89 22.00 0.00 Z" />
+              <g class="icon-float-kofi"><path class="cta-icon-kofi" fill-rule="evenodd" transform="translate(-6.75, -8.125)" d="M1 3.5A1 1 0 0 1 2 2.5h9.5a1 1 0 0 1 1 1V4.5h1.25a2.75 2.75 0 0 1 0 5.5H12.4A4.5 4.5 0 0 1 8 13.75H5.5A4.5 4.5 0 0 1 1 9.25V3.5ZM12.5 6v2.5h1.25a1.25 1.25 0 0 0 0-2.5H12.5ZM6.75 10.9c.38-.24 2.85-1.85 2.85-3.7 0-1.05-.8-1.82-1.75-1.82-.48 0-.86.24-1.1.6-.24-.36-.62-.6-1.1-.6-.95 0-1.75.77-1.75 1.82 0 1.85 2.47 3.46 2.85 3.7Z" /></g>
+            </g>
+          </g>
+          <g class="copy-in">
+            <text class="font cta-title cta-title-kofi" x="76" y="40">Ko-fi</text>
+            <text class="font cta-sub cta-sub-kofi" x="76" y="60">0% fee tips &amp; memberships</text>
+          </g>
+          <g transform="translate(362.0, 45)">
+            <g class="pill-in">
+              <g transform="translate(-362.0, -45)">
+                <rect class="cta-pill-kofi" x="322" y="29" width="80" height="32" rx="16" />
+                <text class="font cta-pill-text-kofi" x="362.0" y="49.2" text-anchor="middle">Support</text>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

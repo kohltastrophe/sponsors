@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="font" viewBox="0 0 400 282" width="400" height="282" role="img" aria-label="Sponsors">
+  <style>
+  :root { color-scheme: dark; }
+    .font {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+  a { cursor: pointer; text-decoration: none; outline: none; }
+  a:is(:hover,:focus-visible) :is(.sponsor-name,.sponsor-login) { text-decoration: underline; }
+  :root { --sp: cubic-bezier(0.42, 1.67, 0.21, 0.90); --ef: cubic-bezier(0.31, 0.94, 0.34, 1.00); }
+  @supports (animation-timing-function: linear(0, 1)) { :root { --sp: linear(0, 0.147 6.3%, 0.44 12.5%, 0.726 18.8%, 0.934 25%, 1.05 31.3%, 1.092 37.5%, 1.088 43.8%, 1.063 50%, 1.035 56.3%, 1.012 62.5%, 0.998 68.8%, 0.992 75%, 0.991 81.3%, 0.993 87.5%, 0.996 93.8%, 1); --ef: linear(0, 0.181 8.3%, 0.456 16.7%, 0.672 25%, 0.813 33.3%, 0.897 41.7%, 0.945 50%, 0.971 58.3%, 0.985 66.7%, 0.992 75%, 0.996 83.3%, 0.998 91.7%, 1); } }
+  .tile { animation: m3e-fade 200ms cubic-bezier(0.34, 0.80, 0.34, 1.00) both; animation-timing-function: linear(0, 0.144 8.3%, 0.385 16.7%, 0.594 25%, 0.745 33.3%, 0.845 41.7%, 0.908 50%, 0.947 58.3%, 0.969 66.7%, 0.983 75%, 0.99 83.3%, 0.995 91.7%, 1); }
+  .avatar-in { animation: m3e-avatar-pop 350ms var(--sp) var(--d,0ms) backwards, m3e-fade 150ms var(--ef) var(--d,0ms) backwards; transition: transform 350ms var(--sp); }
+  .sponsor-name,.sponsor-login { transition: fill 150ms var(--ef); }
+  a:is(:hover,:focus-visible) .avatar-in { transform: scale(1.06); }
+  a:active .avatar-in { transform: scale(0.95); }
+  .f-cw { animation: m3e-spin-cw 52s linear infinite; }
+  .f-ccw { animation: m3e-spin-ccw 56s linear infinite; }
+  @keyframes m3e-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes m3e-avatar-pop { from { transform: scale(0.82); } to { transform: none; } }
+  @keyframes m3e-spin-cw { to { transform: rotate(360deg); } }
+  @keyframes m3e-spin-ccw { to { transform: rotate(-360deg); } }
+  @media (prefers-reduced-motion: reduce) { .tile,.avatar-in,.sponsor-name,.sponsor-login,.f-cw,.f-ccw { animation: none; opacity: 1; transform: none; transition: none; } a:is(:hover,:focus-visible,:active) .avatar-in { transform: none; } }
+    .tier-heading { font-size: 12px; font-weight: 600; letter-spacing: 0.015em; }
+    .sponsor-name { font-size: 12px; font-weight: 600; letter-spacing: -0.01em; text-anchor: middle; }
+    .sponsor-login { font-size: 11px; font-weight: 500; text-anchor: middle; }
+    .avatar-initial, .avatar-initial-featured { font-weight: 700; text-anchor: middle; }
+  .tier-pill { fill: #212838; }
+  .tier-heading { fill: #c5cde0; }
+  .sponsor-name,.avatar-initial,a:is(:hover,:focus-visible) .sponsor-login { fill: #f2f5fc; }
+  .sponsor-login { fill: #9aa5be; }
+  .avatar-fallback { fill: #161b26; }
+  .avatar-ring-featured,.avatar-fallback-featured,.f-cw,.f-ccw { fill: #2c1726; }
+  .avatar-initial-featured { fill: #f472b6; }
+  a:focus-visible { outline: 2px solid #f472b6; outline-offset: 4px; }
+  </style>
+  <defs>
+    <path id="feat-cookie9" d="M 0.00 -32.00 C 3.73 -32.00 6.02 -25.39 8.86 -24.36 C 11.71 -23.32 17.71 -26.91 20.57 -24.51 C 23.43 -22.11 20.93 -15.58 22.45 -12.96 C 23.96 -10.34 30.87 -9.23 31.51 -5.56 C 32.16 -1.88 26.05 1.52 25.52 4.50 C 25.00 7.48 29.58 12.77 27.71 16.00 C 25.85 19.23 18.98 17.91 16.66 19.85 C 14.34 21.80 14.45 28.79 10.94 30.07 C 7.44 31.35 3.02 25.92 0.00 25.92 C -3.02 25.92 -7.44 31.35 -10.94 30.07 C -14.45 28.79 -14.34 21.80 -16.66 19.85 C -18.98 17.91 -25.85 19.23 -27.71 16.00 C -29.58 12.77 -25.00 7.48 -25.52 4.50 C -26.05 1.52 -32.16 -1.88 -31.51 -5.56 C -30.87 -9.23 -23.96 -10.34 -22.45 -12.96 C -20.93 -15.58 -23.43 -22.11 -20.57 -24.51 C -17.71 -26.91 -11.71 -23.32 -8.86 -24.36 C -6.02 -25.39 -3.73 -32.00 0.00 -32.00 Z" />
+    <path id="feat-flower" d="M 32.00 0.00 C 32.00 4.20 24.74 6.64 23.47 9.72 C 22.19 12.80 25.60 19.66 22.63 22.63 C 19.66 25.60 12.80 22.19 9.72 23.47 C 6.64 24.74 4.20 32.00 0.00 32.00 C -4.20 32.00 -6.64 24.74 -9.72 23.47 C -12.80 22.19 -19.66 25.60 -22.63 22.63 C -25.60 19.66 -22.19 12.80 -23.47 9.72 C -24.74 6.64 -32.00 4.20 -32.00 0.00 C -32.00 -4.20 -24.74 -6.64 -23.47 -9.72 C -22.19 -12.80 -25.60 -19.66 -22.63 -22.63 C -19.66 -25.60 -12.80 -22.19 -9.72 -23.47 C -6.64 -24.74 -4.20 -32.00 -0.00 -32.00 C 4.20 -32.00 6.64 -24.74 9.72 -23.47 C 12.80 -22.19 19.66 -25.60 22.63 -22.63 C 25.60 -19.66 22.19 -12.80 23.47 -9.72 C 24.74 -6.64 32.00 -4.20 32.00 0.00 Z" />
+    <rect id="std-rect" x="-23.0" y="-23.0" width="46" height="46" rx="16" />
+  </defs>
+  <g class="tile">
+  <rect class="tier-pill" x="127.5" y="10" width="145" height="28" rx="14" />
+  <text class="font tier-heading" x="200.0" y="28" text-anchor="middle">Featured sponsors</text>
+  <g font-size="25">
+<a href="https://github.com/ada" target="_blank" transform="translate(152,86)"><title>Ada Lovelace (@ada)</title><g class="avatar-in"><use href="#feat-cookie9" class="avatar-ring-featured f-cw"/><text class="avatar-initial-featured" y="8.8">A</text><text class="sponsor-name" y="49">Ada Lovelace</text></g></a>
+<a href="https://ko-fi.com/grace" target="_blank" transform="translate(248,86)"><title>Grace Hopper (@grace)</title><g class="avatar-in"><use href="#feat-flower" class="avatar-ring-featured f-ccw"/><text class="avatar-initial-featured" y="8.8">G</text><text class="sponsor-name" y="49">Grace Hopper</text></g></a>
+  </g>
+  <rect class="tier-pill" x="156.5" y="158" width="87" height="28" rx="14" />
+  <text class="font tier-heading" x="200.0" y="176" text-anchor="middle">Sponsors</text>
+  <g font-size="18">
+  <g style="--d:45ms">
+<a href="https://github.com/linus" target="_blank" transform="translate(122,225)"><title>Linus Torvalds (@linus)</title><g class="avatar-in"><use href="#std-rect" class="avatar-fallback"/><text class="avatar-initial" y="6.3">L</text><text class="sponsor-login" y="39">linus</text></g></a>
+<a href="https://ko-fi.com/margaret" target="_blank" transform="translate(200,225)"><title>Margaret Hamilton (@margaret)</title><g class="avatar-in"><use href="#std-rect" class="avatar-fallback"/><text class="avatar-initial" y="6.3">M</text><text class="sponsor-login" y="39">margaret</text></g></a>
+<a href="https://ko-fi.com/ken" target="_blank" transform="translate(278,225)"><title>Ken Thompson (@ken)</title><g class="avatar-in"><use href="#std-rect" class="avatar-fallback"/><text class="avatar-initial" y="6.3">K</text><text class="sponsor-login" y="39">ken</text></g></a>
+  </g>
+  </g>
+  </g>
+</svg>
