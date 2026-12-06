@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/kohltastrophe/sponsors/main/sponsors.schema.json",
+  "title": "Sponsors Configuration",
+  "description": "Optional configuration, custom tiers, identity overrides, and manual sponsors for kohltastrophe/sponsors.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema URI for editor validation and autocomplete."
+    },
+    "split_themes": {
+      "type": "boolean",
+      "default": true,
+      "description": "Emit static -light.svg and -dark.svg files alongside auto-themed SVGs for GitHub <picture> embeds."
+    },
+    "tier_label_align": {
+      "type": "string",
+      "enum": ["center", "left"],
+      "default": "center",
+      "description": "Horizontal alignment of tier heading pills."
+    },
+    "max_width": {
+      "type": "integer",
+      "minimum": 240,
+      "description": "Optional maximum canvas width in pixels for the sponsors wall."
+    },
+    "max_svg_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 3800000,
+      "description": "Target SVG byte budget for embedded avatars to stay under GitHub Camo's 5 MB proxy limit."
+    },
+    "featured_threshold": {
+      "type": "number",
+      "minimum": 0,
+      "default": 25,
+      "description": "Minimum recurring monthly USD amount for the default Featured sponsors tier."
+    },
+    "active_window_days": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 35,
+      "description": "Rolling active window in days for Ko-fi records and manual entries with a date field."
+    },
+    "include_past": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include inactive GitHub sponsors in a Past sponsors tier."
+    },
+    "exclude": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Case-insensitive logins or display names to hide from the sponsors wall."
+    },
+    "allowed_hosts": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Additional HTTPS hostnames allowed when parsing untrusted Ko-fi webhook URLs."
+    },
+    "kofi_tiers": {
+      "type": "object",
+      "additionalProperties": { "type": "number", "minimum": 0 },
+      "description": "Custom map of Ko-fi membership tier names to monthly USD amounts."
+    },
+    "overrides": {
+      "type": "object",
+      "description": "Per-sponsor identity and metadata overrides keyed case-insensitively by login, display name, or sha256:<email_sha256>.",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "GitHub identity shorthand, e.g. github:octocat or @octocat."
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "github": { "type": "string", "description": "GitHub username or profile URL." },
+              "name": { "type": "string", "description": "Display name override." },
+              "url": { "type": "string", "format": "uri", "description": "Profile link URL (any HTTPS URL)." },
+              "avatar_url": { "type": "string", "format": "uri", "description": "Avatar image URL (HTTPS raster image)." },
+              "monthly_dollars": { "type": "number", "minimum": 0, "description": "Effective monthly USD amount override." },
+              "is_one_time": { "type": "boolean", "description": "Override whether the sponsorship counts as one-time." }
+            }
+          }
+        ]
+      }
+    },
+    "tiers": {
+      "type": "array",
+      "description": "Custom tier definitions evaluated from highest monthly threshold to lowest.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "description": "Heading text displayed in the tier pill." },
+          "monthly_dollars": { "type": "number", "description": "Minimum monthly USD threshold (use -1 for past sponsors)." },
+          "monthlyDollars": { "type": "number", "description": "Alias for monthly_dollars." },
+          "is_one_time": { "type": "boolean", "description": "Restrict tier strictly to one-time (true) or recurring (false) sponsors." },
+          "isOneTime": { "type": "boolean", "description": "Alias for is_one_time." },
+          "preset": {
+            "type": "string",
+            "enum": ["xs", "sm", "base", "md", "lg", "xl"],
+            "default": "base",
+            "description": "Built-in size and density preset."
+          },
+          "avatar_size": { "type": "integer", "minimum": 16, "description": "Avatar diameter in pixels." },
+          "cols": { "type": "integer", "minimum": 1, "description": "Maximum avatars per row." },
+          "show_labels": { "type": "boolean", "description": "Show display name or login underneath each avatar." },
+          "featured": { "type": "boolean", "description": "Render organic featured medallion frames around avatars." },
+          "cell_w": { "type": "integer", "minimum": 16, "description": "Cell width in pixels." },
+          "cell_h": { "type": "integer", "minimum": 16, "description": "Cell height in pixels." },
+          "max_chars": { "type": "integer", "minimum": 1, "description": "Maximum label character length before truncation." }
+        }
+      }
+    },
+    "sponsors": {
+      "type": "array",
+      "description": "Manual sponsor entries merged with live providers. Entries stay permanent unless date or expires_at is set.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "github": { "type": "string", "description": "GitHub username shorthand (auto-fills login, url, and avatar_url)." },
+          "login": { "type": "string", "description": "Unique login or handle (optional when github or name is set)." },
+          "handle": { "type": "string", "description": "Alias for login." },
+          "name": { "type": "string", "description": "Display name shown on featured tiers and tooltips." },
+          "platform": {
+            "type": "string",
+            "enum": ["github", "kofi", "opencollective", "polar", "patreon"],
+            "default": "kofi",
+            "description": "Origin platform used for cross-platform deduplication."
+          },
+          "url": { "type": "string", "format": "uri", "description": "Profile link URL (any HTTPS URL)." },
+          "avatar_url": { "type": "string", "format": "uri", "description": "Avatar image URL (HTTPS raster image)." },
+          "monthly_dollars": { "type": "number", "minimum": 0, "description": "Monthly USD amount (or one-time tip amount)." },
+          "amount": { "type": "number", "minimum": 0, "description": "Alias for monthly_dollars." },
+          "currency": { "type": "string", "default": "USD", "description": "ISO currency code when specifying amount." },
+          "is_one_time": { "type": "boolean", "default": false, "description": "Marks the entry as a one-time contribution." },
+          "date": { "type": "string", "description": "ISO date (YYYY-MM-DD); entry expires after active_window_days." },
+          "expires_at": { "type": "string", "description": "Explicit ISO-8601 UTC expiration timestamp." }
+        }
+      }
+    }
+  }
+}
